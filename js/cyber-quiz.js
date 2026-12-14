@@ -4279,74 +4279,83 @@ document.getElementById('ts-reopen-tutorial')?.addEventListener('click',()=>tsOp
 ============================================================ */
 const tsPracticeSection = document.getElementById('ts-practice');
 const tsPracticeDevice = document.getElementById('ts-practice-device');
-const tsPracticeSteps = [
-  { title: 'Open the email', text: 'Imagine you have received a parcel delivery notification. Click the unread message in the inbox to see what it says.', target: 'open' },
-  { title: 'Check who sent it', text: 'Good. Now click the sender address, not just the display name. Does it clearly match the delivery service?', target: 'sender' },
-  { title: 'Spot the pressure', text: 'Look at the email message. Click the sentence that gives you a very short deadline.', target: 'urgency' },
-  { title: 'Inspect the link', text: 'Click “Arrange delivery” to see the simulated website. You will not leave ThinkSecure or send any details.', target: 'link' },
-  { title: 'Make your decision', text: 'You have seen the warning signs. Choose the action you would take in real life.', target: 'decision' }
-];
+const tsPracticeTrack = tsPracticeSection?.querySelector('[role="progressbar"]');
+const tsPracticeSteps = ['open', 'sender', 'urgency', 'link', 'decision'];
 let tsPracticeStepIndex = 0;
-let tsPracticeExplainer = '';
+let tsPracticeFeedbackKey = '';
 let tsPracticeReturnToQuiz = false;
 let tsPracticePage = 'inbox';
 let tsPracticeComplete = false;
 
+function tsPracticeText(key, params) {
+  return I18n.t(`quiz.practice.${key}`, params);
+}
+
 function tsPracticeEmailPage() {
-  const inbox = `<div class="ts-practice-mailbar"><strong>✉ Postbox</strong><span>Search mail</span><span>●</span></div>
-    <div class="ts-practice-mail-tools">Inbox <span>1 unread</span></div>
+  const inbox = `<div class="ts-practice-mailbar"><strong>✉ Postbox</strong><span data-i18n="quiz.practice.mail.search"></span><span>●</span></div>
+    <div class="ts-practice-mail-tools"><span data-i18n="quiz.practice.mail.inbox"></span> <span data-i18n="quiz.practice.mail.unread"></span></div>
     <button type="button" class="ts-practice-inbox-row" data-practice-action="open">
-      <strong>Parcel Delivery</strong><span>Action needed: delivery could not be completed</span><small>9:41</small>
-    </button><div class="ts-practice-inbox-row muted"><strong>Library</strong><span>Your monthly reading update</span><small>Yesterday</small></div>`;
-  const email = `<div class="ts-practice-mailbar"><strong>✉ Postbox</strong><span>Search mail</span><span>●</span></div>
-    <div class="ts-practice-mail-tools"><button type="button" data-practice-action="back-inbox">← Inbox</button><span>1 of 2</span></div>
-    <article class="ts-practice-letter"><h3>Delivery attempt unsuccessful</h3>
+      <strong data-i18n="quiz.practice.mail.parcelSender"></strong><span data-i18n="quiz.practice.mail.parcelPreview"></span><small>9:41</small>
+    </button><div class="ts-practice-inbox-row muted"><strong data-i18n="quiz.practice.mail.library"></strong><span data-i18n="quiz.practice.mail.libraryPreview"></span><small data-i18n="quiz.practice.mail.yesterday"></small></div>`;
+  const email = `<div class="ts-practice-mailbar"><strong>✉ Postbox</strong><span data-i18n="quiz.practice.mail.search"></span><span>●</span></div>
+    <div class="ts-practice-mail-tools"><button type="button" data-practice-action="back-inbox" data-i18n="quiz.practice.mail.back"></button><span data-i18n="quiz.practice.mail.position"></span></div>
+    <article class="ts-practice-letter"><h3 data-i18n="quiz.practice.mail.subject"></h3>
        <button type="button" class="ts-practice-sender" data-practice-action="sender">
-         <span class="ts-practice-avatar">P</span><span><b>Parcel Delivery</b><small>delivery@parcel-track-help.example</small></span>
-       </button><p>Hello,</p><p>We could not deliver your parcel today.</p>
-       <button type="button" class="ts-practice-urgency" data-practice-action="urgency">You must confirm your details within 30 minutes or the parcel will be returned.</button>
-       <p>To arrange redelivery, follow the link below.</p>
-       <button type="button" class="ts-practice-link" data-practice-action="link">Arrange delivery ↗</button>
-       <p class="ts-practice-signature">Parcel Support Team</p></article>`;
-  const site = `<div class="ts-practice-browser"><div class="ts-practice-sitebar"><button type="button" data-practice-action="back-email">← Back to email</button><span>parcel-confirm.example/pay</span></div>
-    <div class="ts-practice-site"><div class="ts-practice-site-brand">▣ Parcel confirmation</div>
-      <h3>Complete your redelivery</h3><p>A small $2.95 fee is needed to release your parcel.</p>
-      <label>Card number</label><div class="ts-practice-fake-input">•••• •••• •••• ••••</div>
-      <label>Security code</label><div class="ts-practice-fake-input">•••</div>
-      <button type="button" class="ts-practice-disabled" disabled>Pay $2.95</button>
-      <small>This is a fictional, non-functional training page. No information is collected.</small>
+         <span class="ts-practice-avatar">P</span><span><b data-i18n="quiz.practice.mail.parcelSender"></b><small>delivery@parcel-track-help.example</small></span>
+       </button><p data-i18n="quiz.practice.mail.greeting"></p><p data-i18n="quiz.practice.mail.firstParagraph"></p>
+       <button type="button" class="ts-practice-urgency" data-practice-action="urgency" data-i18n="quiz.practice.mail.urgency"></button>
+       <p data-i18n="quiz.practice.mail.linkPrompt"></p>
+       <button type="button" class="ts-practice-link" data-practice-action="link" data-i18n="quiz.practice.mail.arrange"></button>
+       <p class="ts-practice-signature" data-i18n="quiz.practice.mail.signature"></p></article>`;
+  const site = `<div class="ts-practice-browser"><div class="ts-practice-sitebar"><button type="button" data-practice-action="back-email" data-i18n="quiz.practice.site.back"></button><span>parcel-confirm.example/pay</span></div>
+    <div class="ts-practice-site"><div class="ts-practice-site-brand">▣ <span data-i18n="quiz.practice.site.confirmation"></span></div>
+      <h3 data-i18n="quiz.practice.site.title"></h3><p data-i18n="quiz.practice.site.fee"></p>
+      <label data-i18n="quiz.practice.site.cardNumber"></label><div class="ts-practice-fake-input">•••• •••• •••• ••••</div>
+      <label data-i18n="quiz.practice.site.securityCode"></label><div class="ts-practice-fake-input">•••</div>
+      <button type="button" class="ts-practice-disabled" disabled data-i18n="quiz.practice.site.pay"></button>
+      <small data-i18n="quiz.practice.site.notice"></small>
     </div></div>`;
-  return `<div class="ts-practice-browserframe"><div class="ts-practice-chrome"><i></i><i></i><i></i><span>${tsPracticePage==='site'?'Parcel confirmation':'Inbox — Postbox'}</span></div>
+  return `<div class="ts-practice-browserframe"><div class="ts-practice-chrome"><i></i><i></i><i></i><span data-i18n="quiz.practice.${tsPracticePage === 'site' ? 'site.confirmation' : 'mail.windowTitle'}"></span></div>
       <div class="ts-practice-url">◈ &nbsp;${tsPracticePage==='site'?'parcel-confirm.example/pay':'mail.example/inbox'}</div>
       <div class="ts-practice-screen">${tsPracticePage==='inbox'?inbox:tsPracticePage==='email'?email:site}</div></div>`;
 }
 
 function tsPracticeAnswerMarkup() {
-  return `<fieldset class="ts-practice-answers"><legend>What would you do?</legend>
-    <button type="button" data-practice-answer="pay">Pay the $2.95 fee on this website</button>
-    <button type="button" data-practice-answer="safe">Check delivery through the courier's official website or app</button>
-    <button type="button" data-practice-answer="reply">Reply to the email and provide my card details</button>
+  return `<fieldset class="ts-practice-answers"><legend data-i18n="quiz.practice.answer.prompt"></legend>
+    <button type="button" data-practice-answer="pay" data-i18n="quiz.practice.answer.pay"></button>
+    <button type="button" data-practice-answer="safe" data-i18n="quiz.practice.answer.safe"></button>
+    <button type="button" data-practice-answer="reply" data-i18n="quiz.practice.answer.reply"></button>
   </fieldset>`;
+}
+
+function tsTranslatePracticeGuide() {
+  const step = tsPracticeSteps[Math.min(tsPracticeStepIndex, tsPracticeSteps.length - 1)];
+  const progress = tsPracticeComplete
+    ? tsPracticeText('complete')
+    : tsPracticeText('progress', { current: tsPracticeStepIndex + 1, total: tsPracticeSteps.length });
+  document.getElementById('ts-practice-step').textContent = progress;
+  tsPracticeTrack.setAttribute('aria-valuetext', progress);
+  document.getElementById('ts-practice-guide-title').textContent = tsPracticeText(tsPracticeComplete ? 'completeTitle' : `${step}.title`);
+  document.getElementById('ts-practice-guide-text').textContent = tsPracticeText(tsPracticeComplete ? 'completeText' : `${step}.text`);
+  document.getElementById('ts-practice-discovery').textContent = tsPracticeFeedbackKey ? tsPracticeText(tsPracticeFeedbackKey) : '';
 }
 
 function tsRenderPractice() {
   if (!tsPracticeSection || !tsPracticeDevice) return;
-  const step = tsPracticeSteps[Math.min(tsPracticeStepIndex, 4)];
-  document.getElementById('ts-practice-step').textContent = tsPracticeComplete ? 'PRACTICE COMPLETE' : `GUIDED STEP ${tsPracticeStepIndex + 1} OF 5`;
-  document.getElementById('ts-practice-guide-title').textContent = tsPracticeComplete ? 'You identified the warning signs!' : step.title;
-  document.getElementById('ts-practice-guide-text').textContent = tsPracticeComplete ? 'A familiar logo does not prove a message is genuine. Check the sender, notice pressure tactics and avoid entering payment details through unexpected links.' : step.text;
-  document.getElementById('ts-practice-fill').style.width = (tsPracticeComplete ? 100 : tsPracticeStepIndex * 20) + '%';
-  const discovery = document.getElementById('ts-practice-discovery');
-  discovery.textContent = tsPracticeExplainer;
-  discovery.classList.toggle('hidden', !tsPracticeExplainer);
+  tsTranslatePracticeGuide();
+  const progress = tsPracticeComplete ? 100 : Math.round(tsPracticeStepIndex * 100 / tsPracticeSteps.length);
+  document.getElementById('ts-practice-fill').style.width = progress + '%';
+  tsPracticeTrack.setAttribute('aria-valuenow', progress);
+  document.getElementById('ts-practice-discovery').classList.toggle('hidden', !tsPracticeFeedbackKey);
   const next = document.getElementById('ts-practice-next');
   next.classList.add('hidden');
   const done = document.getElementById('ts-practice-finish');
   done.classList.toggle('hidden', !tsPracticeComplete);
   tsPracticeDevice.innerHTML = tsPracticeEmailPage() + (tsPracticeStepIndex === 4 && !tsPracticeComplete ? tsPracticeAnswerMarkup() : '');
+  I18n.apply(tsPracticeDevice);
   tsPracticeDevice.querySelectorAll('[data-practice-action]').forEach(el => {
     const action = el.dataset.practiceAction;
-    if (action === step.target && !tsPracticeComplete) el.classList.add('ts-practice-focus');
+    if (action === tsPracticeSteps[tsPracticeStepIndex] && !tsPracticeComplete) el.classList.add('ts-practice-focus');
   });
 }
 
@@ -4355,7 +4364,7 @@ function tsOpenPractice() {
   tsCloseCluePopup();
   tsPracticeReturnToQuiz = !tsPendingStart;
   tsPracticeStepIndex = 0;
-  tsPracticeExplainer = '';
+  tsPracticeFeedbackKey = '';
   tsPracticePage = 'inbox';
   tsPracticeComplete = false;
   showSection(tsPracticeSection);
@@ -4381,25 +4390,22 @@ function tsPracticeAdvance(action) {
   // Back is always available after the inbox has been opened.
   if (action === 'back-inbox') { tsPracticePage = 'inbox'; tsRenderPractice(); return; }
   if (action === 'back-email') { tsPracticePage = 'email'; tsRenderPractice(); return; }
-  const expected = tsPracticeSteps[tsPracticeStepIndex]?.target;
+  const expected = tsPracticeSteps[tsPracticeStepIndex];
   if (action !== expected) {
-    tsPracticeExplainer = 'That area is available to explore. Follow the highlighted part to complete this guided step.';
+    tsPracticeFeedbackKey = 'explore';
     tsRenderPractice(); return;
   }
-  const discoveries = {
-    open: 'Great! You opened the message, just as you would in a real inbox.',
-    sender: '⚑ Red flag: the address is not an independently verified courier domain. Display names can be imitated.',
-    urgency: '⚑ Red flag: the 30-minute deadline tries to rush you into acting without checking.',
-    link: '⚑ Red flag: an unexpected page is requesting card information to release a delivery. Check independently instead.'
-  };
   if (action === 'open') tsPracticePage = 'email';
   if (action === 'link') tsPracticePage = 'site';
-  tsPracticeExplainer = discoveries[action] || '';
+  tsPracticeFeedbackKey = `${action}.feedback`;
   tsPracticeStepIndex++;
   tsRenderPractice();
 }
 
 if (tsPracticeSection) {
+  window.addEventListener('languagechange', () => {
+    if (!tsPracticeSection.classList.contains('hidden')) tsTranslatePracticeGuide();
+  });
   tsPracticeSection.addEventListener('click', event => {
     const action = event.target.closest('[data-practice-action]');
     if (action) { tsPracticeAdvance(action.dataset.practiceAction); return; }
@@ -4407,9 +4413,9 @@ if (tsPracticeSection) {
     if (answer && tsPracticeStepIndex === 4 && !tsPracticeComplete) {
       if (answer.dataset.practiceAnswer === 'safe') {
         tsPracticeComplete = true;
-        tsPracticeExplainer = '✓ Safer response: use a contact method you found independently, not the link in the message. This example will not affect your score.';
+        tsPracticeFeedbackKey = 'correct';
       } else {
-        tsPracticeExplainer = 'Try again. The link came from an unexpected message, and entering payment information here could put your card at risk.';
+        tsPracticeFeedbackKey = 'incorrect';
       }
       tsRenderPractice();
     }

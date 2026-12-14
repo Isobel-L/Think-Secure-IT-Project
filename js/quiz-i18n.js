@@ -6,7 +6,7 @@
   if(!window.I18n || !window.ThinkSecureLocales?.en) return;
   const normalize=value=>value.replace(/\s+/g,' ').trim();
   const keys=new Map(Object.entries(window.ThinkSecureLocales.en)
-    .filter(([key])=>key.startsWith('quiz.') && key!=='quiz.progress')
+    .filter(([key])=>key.startsWith('quiz.') && key!=='quiz.progress' && !key.startsWith('quiz.practice.'))
     .map(([key,value])=>[normalize(value),key]));
   const textRecords=new WeakMap();
   const attrRecords=new WeakMap();
@@ -22,7 +22,7 @@
     return source.slice(0,source.search(/\S/))+value+(source.match(/\s*$/)?.[0]||'');
   }
   function updateText(node){
-    if(!node.parentElement || node.parentElement.closest('script,style,[data-i18n],[data-language-select]'))return;
+    if(!node.parentElement || node.parentElement.closest('script,style,[data-i18n],[data-language-select],#ts-practice'))return;
     let record=textRecords.get(node);
     if(!record || node.data!==record.last)record={source:node.data,last:node.data};
     const value=translated(record.source);
@@ -30,6 +30,7 @@
     if(node.data!==value)node.data=value;
   }
   function updateAttributes(el){
+    if(el.closest('#ts-practice'))return;
     let records=attrRecords.get(el);if(!records){records={};attrRecords.set(el,records);}
     for(const attr of attrs){
       if(!el.hasAttribute(attr)||el.hasAttribute('data-i18n-'+attr))continue;

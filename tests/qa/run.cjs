@@ -38,6 +38,14 @@ const submit=async(p,value)=>{await p.locator('#passwordInput').fill(value);awai
 const breachDone=p=>p.waitForFunction(()=>typeof view!=='undefined'&&view.breach?.status!=='checking'&&view.kind==='result');
 const collapse=p=>p.waitForFunction(()=>document.querySelector('.security-helper').dataset.state==='launcher');
 async function build(p){await goto(p,'pages/passphrase-maker.html?lang=zh-CN');await p.locator('#begin-button').click();for(let i=0;i<4;i++)await p.locator('.word-button').first().click();await p.locator('#phrase-result:not(.hidden)').waitFor()}
+async function startQuiz(p){
+ await p.locator('#quiz-start').waitFor();
+ for(const id of ['age-range','gender']){
+  const value=await p.locator('#'+id+' option[value]:not([value=""]):not([disabled])').first().getAttribute('value');
+  await p.locator('#'+id).selectOption(value);
+ }
+ await p.locator('#start-quiz-button').click();
+}
 (async()=>{try{
  const hosting=await serve(root);site=hosting;
  browser=await playwright.chromium.launch({headless:true,...(process.env.QA_BROWSER_CHANNEL?{channel:process.env.QA_BROWSER_CHANNEL}:{})});
@@ -45,8 +53,19 @@ async function build(p){await goto(p,'pages/passphrase-maker.html?lang=zh-CN');a
   const failures=[];for(const file of pages){const html=fs.readFileSync(path.join(root,file),'utf8');for(const m of html.matchAll(/(?:src|href)\s*=\s*["']([^"']+)["']/g)){const raw=m[1];if(raw.startsWith('#')||/^(https?:|data:|mailto:|javascript:)/.test(raw))continue;const u=new URL(raw,site.url+'/'+file);if(!exactFile(root,u.pathname))failures.push(file+' -> '+raw)}}
   assert.deepEqual(failures,[]);return {pages:pages.length};
  });
- await test('I18N-01','All six dictionaries have matching keys and placeholders',()=>{
-  const fail=[];for(const lang of langs){for(const [key,value] of Object.entries(dictionaries.en)){const other=dictionaries[lang][key];if(typeof other!=='string'||!other.trim())fail.push(lang+':missing:'+key);else if(JSON.stringify((value.match(/\{\w+\}/g)||[]).sort())!==JSON.stringify((other.match(/\{\w+\}/g)||[]).sort()))fail.push(lang+':placeholders:'+key)}}assert.deepEqual(fail,[]);
+ await test('I18N-01','Required translations and placeholders match the English catalog',()=>{
+  const failures=[];
+  const placeholders=value=>(value.match(/\{\w+\}/g)||[]).sort().join(',');
+  for(const lang of langs){
+   for(const [key,value] of Object.entries(dictionaries.en)){
+    const translation=dictionaries[lang][key];
+    // Practice uses the English fallback while the other four translations are pending.
+    if(translation===undefined&&lang!=='en'&&lang!=='zh-CN'&&key.startsWith('quiz.practice.'))continue;
+    if(typeof translation!=='string'||!translation.trim())failures.push(lang+':missing:'+key);
+    else if(placeholders(value)!==placeholders(translation))failures.push(lang+':placeholders:'+key);
+   }
+  }
+  assert.deepEqual(failures,[]);
  });
  for(const file of pages) await test('PAGE-'+file,'Page health and six-language switching: '+file,()=>withPage({},async({p,errors,missing})=>{
   await goto(p,file+'?lang=en&skip');await p.waitForTimeout(250);
@@ -107,10 +126,73 @@ async function build(p){await goto(p,'pages/passphrase-maker.html?lang=zh-CN');a
   await p.locator('.helper-invite').click();await p.locator('.helper-next').click();await p.keyboard.press('Escape');await collapse(p);assert(await p.locator('.helper-launch').evaluate(e=>e===document.activeElement));
   await p.emulateMedia({reducedMotion:'reduce'});await p.locator('.helper-launch').click();await p.locator('.helper-dismiss').click();await collapse(p);assert.deepEqual(errors,[]);
  }));
+ for(const lang of ['en','zh-CN']){
+  const viewport=lang==='en'?{width:1440,height:1000}:{width:390,height:844};
+  await test('QUIZ-PRACTICE-'+lang,'Practice localization, retries, language switching and scoring',()=>withPage({viewport},async({p,errors,missing})=>{
+   const practice=p.locator('#ts-practice');
+   const progress=p.locator('#ts-practice-step');
+   const feedback=p.locator('#ts-practice-discovery');
+   const language=p.locator('#languageSelect');
+   const stepText=(locale,step)=>locale==='zh-CN'?`第 ${step} 步，共 5 步`:`GUIDED STEP ${step} OF 5`;
+   const quizState=()=>p.evaluate(()=>({question:currentQuestionIndex,score,answers:tsAnswersHistory.length,clues:tsInvestigated.size}));
+   const ensureBoundText=async locale=>{
+    const values=await practice.locator('[data-i18n]').evaluateAll(elements=>elements.map(element=>[element.dataset.i18n,element.textContent]));
+    for(const [key,value] of values)assert.equal(value,dictionaries[locale][key]??dictionaries.en[key],key);
+   };
+   await goto(p,'pages/menu.html?lang='+lang);
+   await p.locator('a[data-i18n="menu.quizStart"]').click();
+   await startQuiz(p);
+   await practice.waitFor();
+   const initialState=await quizState();
+   assert.equal(await progress.textContent(),stepText(lang,1));
+   const progressbar=practice.getByRole('progressbar',{name:dictionaries[lang]['quiz.practice.progressLabel']});
+   assert.equal(await progressbar.getAttribute('aria-valuenow'),'0');
+   assert.equal(await progressbar.getAttribute('aria-valuetext'),stepText(lang,1));
+   assert(await practice.getByRole('group',{name:dictionaries[lang]['quiz.practice.deviceLabel']}).isVisible());
+   await ensureBoundText(lang);
+   for(const [index,action] of ['open','sender','urgency','link'].entries()){
+    await practice.locator(`[data-practice-action="${action}"]`).click();
+    assert.equal(await progress.textContent(),stepText(lang,index+2));
+    assert.equal(await feedback.textContent(),dictionaries[lang][`quiz.practice.${action}.feedback`]);
+    await ensureBoundText(lang);
+   }
+   await practice.locator('[data-practice-answer="pay"]').click();
+   assert.equal(await feedback.textContent(),dictionaries[lang]['quiz.practice.incorrect']);
+   const saferAnswer=practice.locator('[data-practice-answer="safe"]');
+   const originalButton=await saferAnswer.elementHandle();
+   for(const locale of ['zh-CN','zh-TW','vi','fr','de','en',lang]){
+    await language.selectOption(locale);
+    assert.equal(await p.locator('html').getAttribute('lang'),locale);
+    assert.equal(await progress.textContent(),stepText(locale,5));
+    assert.equal(await feedback.textContent(),dictionaries[locale]['quiz.practice.incorrect']??dictionaries.en['quiz.practice.incorrect']);
+    assert.equal(await saferAnswer.evaluate((button,original)=>button===original,originalButton),true);
+    assert.deepEqual(await quizState(),initialState);
+    await ensureBoundText(locale);
+   }
+   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+   await saferAnswer.click();
+   assert.equal(await progressbar.getAttribute('aria-valuenow'),'100');
+   assert.equal(await progress.textContent(),dictionaries[lang]['quiz.practice.complete']);
+   assert.equal(await feedback.textContent(),dictionaries[lang]['quiz.practice.correct']);
+   await practice.screenshot({path:path.join(output,`practice-${lang}.png`)});
+   await p.locator('#ts-practice-finish').click();
+   await practice.waitFor({state:'hidden'});
+   assert.deepEqual(await quizState(),initialState);
+   await p.locator('#ts-reopen-tutorial').click();
+   await practice.waitFor();
+   assert.equal(await progress.textContent(),stepText(lang,1));
+   await p.locator('#ts-practice-skip').click();
+   await practice.waitFor({state:'hidden'});
+   assert.deepEqual(await quizState(),initialState);
+   assert.deepEqual(errors,[]);
+   assert.deepEqual(missing,[]);
+   return {viewport,screenshot:`practice-${lang}.png`};
+  }));
+ }
  for(const allCorrect of [true,false])await test('QUIZ-'+(allCorrect?'RIGHT':'WRONG'),'Five scenarios produce exact '+(allCorrect?'5/5':'0/5')+' and restart',()=>withPage({init:()=>{let seed=20261101;Math.random=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296)}},async({p,errors})=>{
   await goto(p,'pages/cyber-quiz.html');await p.locator('#start-quiz-button').click();assert(await p.locator('#quiz-start').isVisible());
-  for(const id of ['age-range','gender']){const value=await p.locator('#'+id+' option').evaluateAll(es=>es.find(e=>e.value&&!e.disabled).value);await p.locator('#'+id).selectOption(value)}
-  await p.locator('#start-quiz-button').click();if(await p.locator('#ts-tutorial-skip').isVisible())await p.locator('#ts-tutorial-skip').click();
+  await startQuiz(p);
+  await p.locator('#ts-practice-skip').click();
   for(let n=0;n<5;n++){
    // Decision unlock uses an explicit inspection control, as a visitor would.
    if(!(await p.locator('#answer-buttons button').first().isVisible())){const inspect=p.locator('.ts-inspect').first();await inspect.click()}
